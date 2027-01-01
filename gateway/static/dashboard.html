@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f5f6f8; --surface: #ffffff; --line: #e3e5e9; --grid: #ececef;
+  --text: #191919; --muted: #62666d; --accent: #1b64be; --accent-ink: #ffffff; --wash: #eaf2fc;
+  --series-1: #257de0; --series-2: #f47230;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111214; --surface: #191919; --line: #303236; --grid: #2a2a2c;
+    --text: #efefef; --muted: #a0a3a8; --accent: #6aabf1; --accent-ink: #10151c; --wash: #1c2733;
+    --series-1: #338ced; --series-2: #e76624;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1, h2, p { margin: 0; }
+h2 { font-size: 15px; font-weight: 600; }
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
+textarea { resize: vertical; min-height: 84px; }
+label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+label input, label select, label textarea { color: var(--text); font-size: 14px; }
+label.check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+label.check input { width: auto; }
+button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.small { padding: 3px 10px; font-size: 13px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font: 13px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.bar h1 { font-size: 15px; font-weight: 650; padding: 14px 0; }
+nav { display: flex; gap: 2px; overflow-x: auto; flex: 1; }
+nav button { border: 0; border-radius: 0; background: none; padding: 14px 10px 12px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+nav button[aria-current=page] { color: var(--text); border-bottom-color: var(--accent); }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; display: grid; gap: 20px; }
+main > section { display: grid; gap: 20px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 14px; min-width: 0; align-content: start; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.head select { width: auto; }
+.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tile { padding: 16px 18px; box-shadow: 1px 1px 0 var(--line); }
+.tile b { display: block; font-size: 24px; font-weight: 600; line-height: 1.3; }
+.tile span { color: var(--muted); font-size: 13px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 13px; }
+th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.wrap { white-space: normal; min-width: 220px; overflow-wrap: anywhere; }
+.meter { height: 8px; border-radius: 4px; background: var(--wash); min-width: 110px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.state { display: inline-flex; align-items: center; gap: 6px; }
+.state::before { content: "●"; color: var(--good); font-size: 11px; }
+.state.warn::before { content: "▲"; color: var(--warning); }
+.state.bad::before { content: "■"; color: var(--critical); }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 240px; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgb(0 0 0 / .12); white-space: nowrap; }
+form.row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+form.row label { flex: 1 1 150px; }
+form.stack { display: grid; gap: 12px; }
+.notice { border-left: 3px solid var(--accent); background: var(--wash); padding: 10px 14px; border-radius: 0 6px 6px 0; }
+.notice.bad { border-color: var(--critical); }
+.reply { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 120px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+#login { max-width: 380px; margin: 14vh auto 0; padding: 0 20px; }
+@media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } .bar { gap: 0 16px; } nav { order: 3; flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <div class="card">
+    <h1 style="font-size:20px">LLM Gateway</h1>
+    <label>Admin key<input id="admin-key" type="password" autocomplete="current-password" required></label>
+    <p id="login-error" class="notice bad" role="alert" hidden></p>
+    <button class="primary">Sign in</button>
+  </div>
+</form>
+<div id="app" hidden>
+  <header><div class="bar"><h1>LLM Gateway</h1><nav id="nav" aria-label="Sections"></nav><button class="small" id="logout">Sign out</button></div></header>
+  <main><p id="error" class="notice bad" role="alert" hidden></p><section id="view"></section></main>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+// Builds elements with textContent only, so names and errors can never inject markup.
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "style" || k in el && typeof v === "boolean" || k === "value") k === "style" ? el.style.cssText = v : el[k] = v;
+    else if (v != null) el.setAttribute(k, v);
+  }
+  el.append(...children.flat().filter(c => c != null));
+  return el;
+}
+const svg = (tag, attrs, ...children) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  el.append(...children);
+  return el;
+};
+const usd = v => v === 0 ? "$0" : v >= 100 ? "$" + Math.round(v).toLocaleString() : v >= 1 ? "$" + v.toFixed(2) : "$" + Number(v.toPrecision(3)).toFixed(v < 0.0001 ? 7 : v < 0.01 ? 5 : 4);
+const num = v => v >= 10000 ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v) : Number(v).toLocaleString();
+const pct = v => (v * 100).toFixed(v > 0 && v < .1 ? 1 : 0) + "%";
+const ms = v => v == null ? "–" : v >= 1000 ? (v / 1000).toFixed(2) + " s" : v.toFixed(v < 10 ? 1 : 0) + " ms";
+const time = t => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+let adminKey = sessionStorage.getItem("adminKey");
+async function api(path, method = "GET", body) {
+  const r = await fetch("/admin" + path, { method, headers: { authorization: "Bearer " + adminKey, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { signOut(); throw new Error("That admin key was not accepted."); }
+  if (!r.ok) throw new Error(data.error?.message || "Request failed: " + r.status);
+  return data;
+}
+function signOut() {
+  sessionStorage.removeItem("adminKey"); adminKey = null;
+  $("app").hidden = true; $("login").hidden = false;
+}
+function fail(e) { $("error").textContent = e.message; $("error").hidden = false; }
+// Wraps an action: shows errors, then redraws the current view.
+const act = fn => async e => {
+  e?.preventDefault?.();
+  try { $("error").hidden = true; if (await fn(e) !== false) await show(); } catch (err) { fail(err); }
+};
+function table(columns, rows, empty) {
+  if (!rows.length) return h("p", { class: "muted" }, empty);
+  return h("div", { class: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, columns.map(c => h("th", { class: c.num ? "num" : null, scope: "col" }, c.name)))),
+    h("tbody", {}, rows.map(r => h("tr", {}, columns.map(c => { const v = c.get(r); return h("td", { class: c.num ? "num" : c.wrap ? "wrap" : null }, v ?? "–"); }))))));
+}
+const card = (title, ...rest) => h("div", { class: "card" }, typeof title === "string" ? h("h2", {}, title) : title, ...rest);
+const field = (text, input) => h("label", {}, text, input);
+
+// ---- overview
+let hours = 24;
+function costChart(stats) {
+  const step = stats.bucket_s * 1000, end = Math.floor(Date.now() / step) * step;
+  const start = Math.ceil(new Date(stats.since).getTime() / step) * step;
+  const found = new Map(stats.series.map(s => [new Date(s.t).getTime(), s]));
+  let points = [];
+  for (let t = start; t <= end; t += step) points.push({ t, cost: 0, baseline: 0, requests: 0, ...(found.get(t) && { ...found.get(t), t }) });
+  const series = [{ key: "cost", name: "Actual cost", color: "var(--series-1)" }, { key: "baseline", name: "Without the gateway", color: "var(--series-2)" }];
+  // Drawn at its real width, so text is never stretched.
+  const W = Math.round(innerWidth <= 860 ? innerWidth - 78 : (Math.min(innerWidth, 1180) - 60) * .6 - 38), H = 240, L = 62, R = 12, T = 12, B = 26;
+  const raw = Math.max(...points.flatMap(p => [p.cost, p.baseline]), 1e-6) / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag, max = tick * 4;
+  const x = i => L + (W - L - R) * (points.length > 1 ? i / (points.length - 1) : .5), y = v => T + (H - T - B) * (1 - v / max);
+  const label = t => new Date(t).toLocaleString([], stats.bucket_s >= 86400 ? { month: "short", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": "Cost over time, actual and without the gateway" });
+  for (let i = 0; i <= 4; i++) {
+    root.append(svg("line", { x1: L, x2: W - R, y1: y(tick * i), y2: y(tick * i), stroke: "var(--grid)" }));
+    root.append(svg("text", { x: L - 8, y: y(tick * i) + 4, "text-anchor": "end" }, usd(Number((tick * i).toPrecision(3)))));
+  }
+  const every = Math.max(1, Math.ceil(points.length / (W / 100)));
+  points.forEach((p, i) => { if (i % every === 0) root.append(svg("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : "middle" }, label(p.t))); });
+  for (const s of series) {
+    root.append(svg("polyline", { points: points.map((p, i) => x(i) + "," + y(p[s.key])).join(" "), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const last = points.length - 1;
+    root.append(svg("circle", { cx: x(last), cy: y(points[last][s.key]), r: 4, fill: s.color, stroke: "var(--surface)", "stroke-width": 2 }));
+  }
+  const hair = svg("line", { y1: T, y2: H - B, stroke: "var(--muted)", visibility: "hidden" });
+  root.append(hair);
+  const tip = h("div", { class: "tip" }); tip.hidden = true;
+  const box = h("div", { class: "chart" }, root, tip);
+  box.addEventListener("pointermove", e => {
+    const r = root.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(points.length - 1, Math.round((px - L) / (W - L - R) * (points.length - 1)))), p = points[i];
+    hair.setAttribute("x1", x(i)); hair.setAttribute("x2", x(i)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(h("b", {}, time(p.t)), ...series.map(s => h("div", {}, `${s.name}: ${usd(p[s.key])}`)), h("div", { class: "muted" }, `${num(p.requests)} requests`));
+    tip.hidden = false;
+    const left = x(i) / W * r.width;
+    tip.style.left = (left > r.width / 2 ? left - tip.offsetWidth - 12 : left + 12) + "px";
+  });
+  box.addEventListener("pointerleave", () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); });
+  const asTable = h("details", {}, h("summary", { class: "muted" }, "Show as table"), table([
+    { name: "Time", get: p => time(p.t) }, { name: "Requests", num: 1, get: p => num(p.requests) },
+    { name: "Actual cost", num: 1, get: p => usd(p.cost) }, { name: "Without the gateway", num: 1, get: p => usd(p.baseline) },
+  ], points.filter(p => p.requests), "No requests yet"));
+  return [h("div", { class: "legend" }, series.map(s => h("span", {}, h("i", { style: "background:" + s.color }), s.name))), box, asTable];
+}
+async function overview() {
+  const [s, providers, alerts] = await Promise.all([api("/stats?hours=" + hours), api("/providers"), api("/alerts")]);
+  const t = s.totals, hits = t.exact_hits + t.semantic_hits;
+  const tile = (name, value, note) => h("div", { class: "tile" }, h("span", {}, name), h("b", {}, value), h("span", {}, note));
+  const range = h("select", { "aria-label": "Time range", onchange: act(e => { hours = +e.target.value; }) },
+    [[1, "Last hour"], [24, "Last 24 hours"], [168, "Last 7 days"], [720, "Last 30 days"]].map(([v, n]) => h("option", { value: v, selected: v === hours }, n)));
+  const maxCost = Math.max(...s.by_key.map(k => k.cost), 1e-12);
+  return [
+    h("div", { class: "head" }, h("h2", { style: "font-size:20px" }, "Overview"), range),
+    h("div", { class: "tiles" },
+      tile("Spend", usd(t.cost), `${usd(t.baseline)} without the gateway`),
+      tile("Saved", t.baseline ? pct(1 - t.cost / t.baseline) : "–", `vs all on ${s.baseline_model}`),
+      tile("Requests", num(t.requests), `${num(t.errors)} errors, ${num(t.limited)} over limit`),
+      tile("Cache hit rate", t.cache_lookups ? pct(hits / t.cache_lookups) : "–", `${num(t.exact_hits)} exact, ${num(t.semantic_hits)} semantic`),
+      tile("Median latency", ms(t.p50), `p95 ${ms(t.p95)}`),
+      tile("Gateway overhead", ms(t.overhead_p99), "p99, excluding providers")),
+    h("div", { class: "split" },
+      card("Cost over time", t.requests ? costChart(s) : h("p", { class: "muted" }, "No requests in this period. Send one from the Playground.")),
+      card("Providers", table([
+        { name: "Provider", get: p => p.name },
+        { name: "Circuit", get: p => h("span", { class: "state " + ({ open: "bad", half_open: "warn" }[p.circuit] || "") }, { open: "Open", half_open: "Testing", closed: "Healthy" }[p.circuit]) },
+        { name: "", get: p => p.demo ? h("button", { class: "small", onclick: act(() => api(`/providers/${p.name}/outage`, "POST", { down: !p.down })) }, p.down ? "End outage" : "Simulate outage") : "" },
+      ], providers), h("p", { class: "muted" }, `${num(t.fallbacks)} requests were rescued by fallback. Guardrails masked ${num(t.pii_masked)} personal details and caught ${num(t.injections)} injection attempts.`))),
+    card("Spend by API key", table([
+      { name: "Key", get: k => k.key }, { name: "Team", get: k => k.team },
+      { name: "", get: k => h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width:${k.cost / maxCost * 100}%` })) },
+      { name: "Cost", num: 1, get: k => usd(k.cost) }, { name: "Saved", num: 1, get: k => k.baseline ? pct(1 - k.cost / k.baseline) : "–" },
+      { name: "Cache hits", num: 1, get: k => pct(k.hit_rate) }, { name: "Requests", num: 1, get: k => num(k.requests) },
+    ], s.by_key, "No requests in this period.")),
+    h("div", { class: "split" },
+      card("Models", table([
+        { name: "Model", get: m => m.model }, { name: "Provider", get: m => m.provider }, { name: "Requests", num: 1, get: m => num(m.requests) },
+        { name: "Avg latency", num: 1, get: m => ms(m.latency_ms) }, { name: "Cost", num: 1, get: m => usd(m.cost) },
+      ], s.by_model, "No provider calls in this period.")),
+      card("Budget alerts", table([
+        { name: "When", get: a => time(a.ts) }, { name: "Team", get: a => a.team }, { name: "Level", num: 1, get: a => a.threshold + "%" },
+      ], alerts, "No team has reached 80% of its budget."))),
+  ];
+}
+
+// ---- playground
+const play = { key: sessionStorage.getItem("playKey") || "", text: "", model: "auto", cache: true, prompt: "" };
+async function playground() {
+  const [providers, prompts] = await Promise.all([api("/providers"), api("/prompts")]);
+  const output = h("div", { class: "reply muted", "aria-live": "polite" }, "The reply will appear here."), facts = h("dl", {});
+  const key = h("input", { type: "password", value: play.key, placeholder: "gw-…", required: true, autocomplete: "off" });
+  const model = h("select", {}, ["auto", ...providers.flatMap(p => p.models)].map(m => h("option", { value: m, selected: m === play.model }, m)));
+  const prompt = h("select", {}, h("option", { value: "" }, "None"), [...new Set(prompts.map(p => p.name))].map(p => h("option", { value: p, selected: p === play.prompt }, p)));
+  const text = h("textarea", { required: true, value: play.text, rows: 6, placeholder: "Ask something. Try including an email address or a phone number." });
+  const cache = h("input", { type: "checkbox", checked: play.cache }), send = h("button", { class: "primary" }, "Send");
+  const submit = act(async () => {
+    Object.assign(play, { key: key.value.trim(), text: text.value, model: model.value, cache: cache.checked, prompt: prompt.value });
+    sessionStorage.setItem("playKey", play.key);
+    output.textContent = ""; output.classList.remove("muted"); facts.replaceChildren(); send.disabled = true;
+    const started = performance.now();
+    try {
+      const r = await fetch("/v1/chat/completions", {
+        method: "POST", headers: { authorization: "Bearer " + play.key, "content-type": "application/json", ...(!play.cache && { "x-gateway-cache": "off" }) },
+        body: JSON.stringify({ model: play.model, stream: true, messages: [{ role: "user", content: play.text }], ...(play.prompt && { prompt: { name: play.prompt } }) }),
+      });
+      const fact = (k, v) => v && facts.append(h("dt", {}, k), h("dd", {}, v));
+      fact("Model", r.headers.get("x-gateway-model")); fact("Cache", r.headers.get("x-gateway-cache"));
+      fact("Prompt version", r.headers.get("x-gateway-prompt-version")); fact("Requests left this minute", r.headers.get("x-ratelimit-remaining-requests"));
+      if (!r.ok) { const e = (await r.json()).error; fact("Blocked", e.code); output.textContent = e.message; return false; }
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const events = buffer.split("\n\n"); buffer = events.pop();
+        for (const e of events) {
+          const data = e.slice(6);
+          if (data === "[DONE]") continue;
+          const c = JSON.parse(data);
+          if (c.error) throw new Error(c.error.message);
+          output.append(c.choices?.[0]?.delta?.content || "");
+        }
+      }
+      fact("Total time", ms(performance.now() - started));
+    } finally { send.disabled = false; }
+    return false;
+  });
+  return [h("div", { class: "split" },
+    card("Playground", h("form", { class: "stack", onsubmit: submit },
+      field("Gateway API key", key), h("div", { class: "split", style: "gap:12px" }, field("Model", model), field("Stored prompt", prompt)),
+      field("Message", text), h("label", { class: "check" }, cache, "Use the cache"), h("div", {}, send))),
+    card("Reply", output, facts))];
+}
+
+// ---- teams and keys
+let newKey = null;
+async function teams() {
+  const [list, keys] = await Promise.all([api("/teams"), api("/keys")]);
+  const patch = (t, body) => api("/teams/" + t.id, "PATCH", body);
+  const value = e => Object.fromEntries(new FormData(e.target));
+  const shown = newKey && h("div", { class: "notice" }, h("p", {}, "Copy this key now. It is stored hashed and cannot be shown again."), h("code", {}, newKey), " ",
+    h("button", { class: "small", onclick: e => navigator.clipboard.writeText(e.target.dataset.key).then(() => e.target.textContent = "Copied"), "data-key": newKey }, "Copy"));
+  if (newKey && !play.key) play.key = newKey;
+  newKey = null;
+  return [
+    shown,
+    card("Teams", table([
+      { name: "Team", get: t => t.name },
+      { name: "Spent this month", get: t => h("div", {}, `${usd(t.spent)} of ${usd(t.monthly_budget)}`, h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width:${Math.min(100, t.spent / t.monthly_budget * 100)}%` }))) },
+      { name: "Mask PII", get: t => h("input", { type: "checkbox", "aria-label": "Mask PII for " + t.name, checked: t.mask_pii, style: "width:auto", onchange: act(e => patch(t, { mask_pii: e.target.checked })) }) },
+      { name: "Prompt injection", get: t => h("select", { "aria-label": "Injection policy for " + t.name, onchange: act(e => patch(t, { injection: e.target.value })) }, ["block", "flag", "off"].map(v => h("option", { value: v, selected: v === t.injection }, v))) },
+      { name: "Check replies", get: t => h("input", { type: "checkbox", "aria-label": "Check replies for " + t.name, checked: t.output_guard, style: "width:auto", onchange: act(e => patch(t, { output_guard: e.target.checked })) }) },
+      { name: "", get: t => h("button", { class: "small", onclick: act(() => { const v = window.prompt(`Monthly budget for ${t.name} in USD`, t.monthly_budget); return v ? patch(t, { monthly_budget: +v }) : false; }) }, "Change budget") },
+      { name: "", get: t => h("button", { class: "small", onclick: act(() => { const v = window.prompt(`Words that replies to ${t.name} must not contain, separated by commas`, t.blocked_terms.join(", ")); return v === null ? false : patch(t, { blocked_terms: v.split(",").map(s => s.trim()).filter(Boolean) }); }) }, `Blocked words (${t.blocked_terms.length})`) },
+    ], list, "No teams yet. Create one below."),
+      h("form", { class: "row", onsubmit: act(e => api("/teams", "POST", { name: value(e).name, monthly_budget: +value(e).budget })) },
+        field("Team name", h("input", { name: "name", required: true })), field("Monthly budget (USD)", h("input", { name: "budget", type: "number", min: "0.01", step: "any", value: "50", required: true })), h("button", { class: "primary" }, "Create team"))),
+    card("API keys", table([
+      { name: "Name", get: k => k.name }, { name: "Team", get: k => k.team }, { name: "Key", get: k => h("code", {}, k.key_prefix + "…") },
+      { name: "Requests/min", num: 1, get: k => num(k.rpm) }, { name: "Created", get: k => time(k.created_at) },
+      { name: "", get: k => k.revoked_at ? h("span", { class: "muted" }, "Revoked") : h("button", { class: "small", onclick: act(() => confirm(`Revoke ${k.name}? Apps using it will stop working.`) ? api("/keys/" + k.id, "DELETE") : false) }, "Revoke") },
+    ], keys, "No keys yet."),
+      list.length ? h("form", { class: "row", onsubmit: act(async e => { const v = value(e); newKey = (await api("/keys", "POST", { team_id: +v.team, name: v.name, rpm: +v.rpm })).key; }) },
+        field("Key name", h("input", { name: "name", required: true })), field("Team", h("select", { name: "team" }, list.map(t => h("option", { value: t.id }, t.name)))),
+        field("Requests per minute", h("input", { name: "rpm", type: "number", min: "1", value: "60", required: true })), h("button", { class: "primary" }, "Create key")) : null),
+  ];
+}
+
+// ---- prompts
+async function prompts() {
+  const list = await api("/prompts");
+  return [
+    card("Prompt versions", h("p", { class: "muted" }, "Versions of one prompt share its traffic by weight. Set a weight to 0 to retire a version."), table([
+      { name: "Prompt", get: p => p.name }, { name: "Version", num: 1, get: p => p.version }, { name: "Template", wrap: 1, get: p => p.template }, { name: "Model", get: p => p.model || "As requested" },
+      { name: "Weight", get: p => h("input", { type: "number", min: "0", max: "1000", value: p.weight, style: "width:84px", "aria-label": `Weight of ${p.name} version ${p.version}`, onchange: act(e => api(`/prompts/${encodeURIComponent(p.name)}/${p.version}`, "PATCH", { weight: +e.target.value })) }) },
+      { name: "Requests", num: 1, get: p => num(p.requests) }, { name: "Avg cost", num: 1, get: p => usd(p.avg_cost) }, { name: "Avg latency", num: 1, get: p => ms(p.avg_latency_ms) }, { name: "Errors", num: 1, get: p => pct(p.error_rate) },
+    ], list, "No prompts yet. Save one below, then call it with \"prompt\": {\"name\": \"…\"}.")),
+    card("Save a new version", h("form", { class: "stack", onsubmit: act(e => { const v = Object.fromEntries(new FormData(e.target)); return api("/prompts", "POST", { name: v.name, template: v.template, model: v.model || null, weight: +v.weight }); }) },
+      h("div", { class: "tiles", style: "border:0;gap:12px;overflow:visible" }, field("Prompt name", h("input", { name: "name", required: true, pattern: "[^/]+" })), field("Force a model (optional)", h("input", { name: "model" })), field("Weight", h("input", { name: "weight", type: "number", min: "0", value: "100" }))),
+      field("Template. Use {{name}} for variables.", h("textarea", { name: "template", required: true })), h("div", {}, h("button", { class: "primary" }, "Save version")))),
+  ];
+}
+
+// ---- logs and audit
+async function requests() {
+  const list = await api("/logs");
+  return [card(h("div", { class: "head" }, h("h2", {}, "Latest requests"), h("button", { class: "small", onclick: act(() => {}) }, "Refresh")), table([
+    { name: "Time", get: r => new Date(r.ts).toLocaleTimeString() }, { name: "Key", get: r => r.key },
+    { name: "Status", get: r => h("span", { class: "state " + (r.status >= 500 ? "bad" : r.status >= 400 || r.error_code ? "warn" : "") }, r.error_code || String(r.status)) },
+    { name: "Asked for", get: r => r.requested_model }, { name: "Answered by", get: r => r.model }, { name: "Cache", get: r => r.cache },
+    { name: "Tokens", num: 1, get: r => num(r.prompt_tokens + r.completion_tokens) }, { name: "Cost", num: 1, get: r => usd(r.cost_usd) },
+    { name: "Latency", num: 1, get: r => ms(r.latency_ms) }, { name: "Tries", num: 1, get: r => r.attempts + (r.hedged ? " (hedged)" : "") }, { name: "PII masked", num: 1, get: r => r.pii_masked || "" },
+  ], list, "No requests yet."))];
+}
+async function audit() {
+  return [card("Audit log", table([
+    { name: "Time", get: a => time(a.ts) }, { name: "Who", get: a => a.actor }, { name: "Action", get: a => a.action }, { name: "Detail", wrap: 1, get: a => h("code", {}, JSON.stringify(a.detail)) },
+  ], await api("/audit"), "Nothing recorded yet."))];
+}
+
+const views = { Overview: overview, Playground: playground, "Teams and keys": teams, Prompts: prompts, Requests: requests, Audit: audit };
+let current = "Overview";
+async function show() {
+  const name = current, content = await views[name]();
+  if (name !== current) return;
+  $("nav").replaceChildren(...Object.keys(views).map(v => h("button", { "aria-current": v === name ? "page" : null, onclick: act(() => { current = v; }) }, v)));
+  $("view").replaceChildren(...content.filter(Boolean));
+  $("login").hidden = true; $("app").hidden = false;
+}
+$("login").addEventListener("submit", async e => {
+  e.preventDefault(); $("login-error").hidden = true;
+  adminKey = $("admin-key").value.trim(); sessionStorage.setItem("adminKey", adminKey);
+  try { await show(); $("admin-key").value = ""; } catch (err) { $("login-error").textContent = err.message; $("login-error").hidden = false; }
+});
+$("logout").addEventListener("click", signOut);
+setInterval(() => { if (current === "Overview" && adminKey && !document.hidden && !document.querySelector("#view select:focus, .tip:not([hidden]), details[open]")) show().catch(fail); }, 5000);
+adminKey ? show().catch(e => { if (adminKey) { $("app").hidden = false; fail(e); } }) : $("login").hidden = false;
+</script>
+</body>
+</html>
